@@ -1,0 +1,424 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Word Hunt</title>
+<meta name="description" content="Find SAT words in a 4x4 grid of letters from their definitions, against the clock.">
+<style>
+/* VOICE: quick, playful, a pocket game between classes.
+   IDEA: a wooden letter tray, like the word-hunt games players already know, with clue cards above it.
+   PICTURE: the 4x4 tray itself, large, with the traced path drawn over the tiles.
+   COLOUR and TYPE: Word Rally's blue and gold on its warm paper ground; system UI type, heavy for tiles.
+   LAYOUT: one column: timer and score, clue cards, the word you're tracing, the tray. */
+:root{
+  --bg:#f5f3ee; --surface:#fff; --surface2:#faf9f6; --ink:#1c1b18; --muted:#6a665d; --line:#e2ddd2;
+  --accent:#2f62e0; --accentInk:#fff; --good:#1d8049; --goodBg:#e6f4ec; --bad:#c03a26; --gold:#b7800f;
+  --tray:#9b6a3c; --trayEdge:#7a5230; --tile:#fbecc8; --tileEdge:#d9bf86; --tileInk:#3a2a12; --sel:#ffd34d;
+  --shadow:0 1px 2px rgba(0,0,0,.05),0 4px 14px rgba(0,0,0,.06);
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#131418; --surface:#1d1e24; --surface2:#24252c; --ink:#ebeae5; --muted:#9b988f; --line:#33343c;
+  --accent:#6b93ff; --accentInk:#0d1020; --good:#4cc47f; --goodBg:#16301f; --bad:#ff7a63; --gold:#e2b04a;
+  --tray:#5b3d22; --trayEdge:#3f2a17; --tile:#e9d6a8; --tileEdge:#b99a5c; --tileInk:#2b1e0b; --sel:#ffd34d;
+  --shadow:0 1px 2px rgba(0,0,0,.3),0 6px 18px rgba(0,0,0,.25);}}
+:root[data-theme="dark"]{
+  --bg:#131418; --surface:#1d1e24; --surface2:#24252c; --ink:#ebeae5; --muted:#9b988f; --line:#33343c;
+  --accent:#6b93ff; --accentInk:#0d1020; --good:#4cc47f; --goodBg:#16301f; --bad:#ff7a63; --gold:#e2b04a;
+  --tray:#5b3d22; --trayEdge:#3f2a17; --tile:#e9d6a8; --tileEdge:#b99a5c; --tileInk:#2b1e0b; --sel:#ffd34d;
+  --shadow:0 1px 2px rgba(0,0,0,.3),0 6px 18px rgba(0,0,0,.25);}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased;overflow-x:clip}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer}
+a{color:var(--accent)}
+.wrap{max-width:520px;margin:0 auto;padding:12px 16px 28px}
+header{display:flex;align-items:center;gap:10px;margin-bottom:10px}
+.logo{font-weight:800;font-size:21px;letter-spacing:-.02em;text-decoration:none;color:var(--ink)}
+.logo span{color:var(--accent)}
+.tag{font-size:12px;font-weight:700;color:var(--gold);border:1px solid color-mix(in srgb,var(--gold) 45%,var(--line));border-radius:999px;padding:2px 9px}
+header .sp{flex:1}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;border:1px solid var(--line);background:var(--surface);border-radius:12px;padding:8px 16px;font-weight:700;font-size:15px;text-decoration:none;color:var(--ink)}
+.btn.primary{background:var(--accent);color:var(--accentInk);border-color:var(--accent)}
+.btn.small{min-height:36px;padding:5px 12px;font-size:14px}
+.btn:focus-visible,.tile:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow);padding:18px}
+h1{font-size:30px;line-height:1.05;letter-spacing:-.02em;margin:0 0 6px}
+.sub{color:var(--muted);margin:0 0 14px}
+.muted{color:var(--muted)} .small{font-size:13px}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.row input{flex:1;min-height:44px;padding:9px 12px;border-radius:12px;border:1px solid var(--line);background:var(--surface2);font-size:16px}
+.banner{border-radius:12px;padding:10px 14px;margin:0 0 12px;background:color-mix(in srgb,var(--gold) 14%,var(--surface));border:1px solid color-mix(in srgb,var(--gold) 35%,var(--line))}
+.lens{margin:0 0 10px}
+.btn.len.on{background:var(--accent);color:var(--accentInk);border-color:var(--accent)}
+.how{margin:0 0 14px;padding-left:18px;color:var(--muted)} .how li{margin:4px 0}
+
+/* HUD */
+.hud{display:flex;align-items:center;gap:12px;margin-bottom:10px}
+.clock{flex:1;height:10px;border-radius:5px;background:var(--line);overflow:hidden}
+.clock b{display:block;height:100%;width:100%;background:var(--good);transform-origin:left;transition:background .3s}
+.clock b.low{background:var(--bad)}
+.secs{font-weight:800;font-variant-numeric:tabular-nums;width:32px;text-align:right}
+.score{font-weight:800;font-size:20px;font-variant-numeric:tabular-nums;min-width:74px;text-align:right}
+
+/* Clues */
+.clues{display:grid;gap:8px;margin-bottom:10px}
+.clue{background:var(--surface);border:1.5px solid var(--line);border-radius:14px;padding:7px 11px 8px;transition:border-color .2s,background .2s}
+.clue .def{font-size:15.5px;line-height:1.3;margin:0 0 5px}
+.clue .foot{display:flex;align-items:center;gap:8px}
+.clue .meta{margin-left:auto;font-size:12px;color:var(--muted);font-weight:700;white-space:nowrap}
+.clue .meta .pts{color:var(--good)}
+.boxes{display:flex;gap:2px;flex-wrap:wrap}
+.boxes i{width:18px;height:22px;border-radius:5px;border:1.5px solid var(--line);background:var(--surface2);display:grid;place-items:center;font-style:normal;font-weight:800;font-size:13px;text-transform:uppercase}
+.boxes i.given{color:var(--accent);border-color:color-mix(in srgb,var(--accent) 45%,var(--line))}
+.clue.found{border-color:var(--good);background:var(--goodBg)}
+.clue.found .boxes i{border-color:var(--good);color:var(--good);background:transparent}
+.clue.missed .boxes i{color:var(--bad)}
+.clue.flash{animation:pop .5s}
+@keyframes pop{40%{transform:scale(1.03)}}
+
+/* Tray */
+.word{height:36px;display:flex;align-items:center;justify-content:center;gap:10px;font-weight:800;font-size:24px;letter-spacing:.08em;text-transform:uppercase}
+.word .p{font-size:15px;letter-spacing:0;color:var(--good)}
+.word.valid{color:var(--good)} .word.dup{color:var(--gold)} .word.no{color:var(--bad);animation:shake .35s}
+@keyframes shake{25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
+.tray{position:relative;width:min(100%,380px);flex:none;margin:0 auto;aspect-ratio:1;padding:4%;border-radius:22px;
+  background:linear-gradient(160deg,color-mix(in srgb,var(--tray) 85%,#fff) 0,var(--tray) 45%,var(--trayEdge) 100%);
+  box-shadow:inset 0 2px 0 rgba(255,255,255,.18),inset 0 -6px 12px rgba(0,0,0,.25),0 10px 24px rgba(0,0,0,.18);
+  touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.grid{position:relative;display:grid;grid-template-columns:repeat(4,1fr);gap:5%;width:100%;height:100%}
+.tile{display:grid;place-items:center;border-radius:16%;background:linear-gradient(180deg,#fff7e3 0,var(--tile) 60%);
+  border:none;box-shadow:inset 0 -5px 0 var(--tileEdge),0 3px 5px rgba(0,0,0,.22);color:var(--tileInk);
+  font-weight:900;font-size:clamp(26px,9vw,40px);text-transform:uppercase;padding:0 0 4px;transition:transform .08s,background .1s}
+.tile.on{background:linear-gradient(180deg,#fff2b3 0,var(--sel) 70%);transform:scale(.94)}
+.tile.ok{background:linear-gradient(180deg,#d9f7e3 0,#8fdcab 70%)}
+.grid.swap .tile{animation:flip .35s ease}
+@keyframes flip{0%{transform:rotateX(90deg)}100%{transform:none}}
+svg.path{position:absolute;inset:4%;width:92%;height:92%;pointer-events:none;overflow:visible}
+svg.path polyline{fill:none;stroke:rgba(255,255,255,.75);stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
+body.playing header{display:none}
+.hud .btn{min-height:34px;padding:4px 10px;font-size:13px}
+.tray{transition:width .2s}
+
+/* Results */
+.big3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:12px 0 14px}
+.big3 div{background:var(--surface2);border:1px solid var(--line);border-radius:12px;padding:10px 8px;text-align:center}
+.big3 b{display:block;font-size:24px;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.big3 span{font-size:12px;color:var(--muted)}
+.list{list-style:none;margin:0 0 14px;padding:0}
+.list li{padding:8px 0;border-bottom:1px solid var(--line);font-size:15px}
+.list .y{color:var(--good);font-weight:800} .list .n{color:var(--bad);font-weight:800}
+.list b{text-transform:none}
+h3{font-size:13px;color:var(--muted);margin:14px 0 4px;font-weight:700}
+.toast{position:fixed;left:50%;top:12px;transform:translateX(-50%);background:var(--surface);border:1px solid var(--line);border-left:5px solid var(--accent);border-radius:12px;padding:10px 14px;box-shadow:var(--shadow);font-size:14px;font-weight:600;z-index:50}
+.copyRow{display:flex;gap:8px;align-items:center;background:var(--surface2);border:1px dashed var(--line);border-radius:12px;padding:8px 10px;margin:8px 0}
+.copyRow code{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <a class="logo" href="index.html">Word<span>Rally</span></a>
+    <span class="tag">Word Hunt</span>
+    <div class="sp"></div>
+    <a class="btn small" href="daily.html">Daily</a>
+  </header>
+  <main id="main"></main>
+</div>
+<script>
+{
+/* ------------------------------------------------------------------
+   Word Hunt: each tray hides 2-3 SAT words. Clue cards give their definitions;
+   drag across neighbouring tiles (sideways, up, down or diagonally, no tile twice
+   in one word) to spell them. Clear a tray for a bonus; 90 seconds or 2 minutes in all.
+   A puzzle is a seed: the same seed always deals the same trays in the same order,
+   so a challenge link gives a friend exactly your puzzle.
+------------------------------------------------------------------- */
+const WORDS = [["abate","verb","to lessen in strength or intensity",["ameliorate","assuage","diminish","mitigate"]],["abrupt","adj","sudden and unexpected",["hastily","laconic","precipitate"]],["abstain","verb","to choose not to do or take part in something",["disengage","renounce","restrain","waive","withdraw"]],["abstract","adj","existing as an idea rather than a physical thing",["amorphous","conceptualize","hypothetical","intangible","nebulous","notional","theoretical"]],["abundant","adj","existing in large amounts; plentiful",["copious","extensive","profusion","substantial","ubiquitous"]],["abysmal","adj","extremely bad; dreadful",["catastrophic","deficient","disastrous","inadequate"]],["accentuate","verb","to emphasize or make more noticeable",["amplify","exaggerate","illuminate","reiterate","underscore"]],["accessory","noun","an extra item that adds to or supports a main one",["complementary","ornamental","subordinate","supplement","supplementary"]],["accommodate","verb","to make room for or adjust to meet needs",["conform","encompass","indulge"]],["accrete","verb","to grow gradually as layers are added",["accumulate","augment","coalesce"]],["accumulate","verb","to gather or pile up gradually over time",["accrete","augment","compound","hoard","proliferate"]],["acknowledge","verb","to admit or recognize that something is true",["concede","recant"]],["acquired","adj","gained through experience, not present from birth",["derived"]],["adept","adj","very skilled",["adroit","competent","proficient","sophisticated"]],["adequate","adj","good enough for a need; sufficient",["appropriate","competent","moderate"]],["adhere","verb","to stick firmly; to follow a rule closely",["conform"]],["adroit","adj","clever and skillful, especially with hands or mind",["adept","competent","judicious","proficient","sophisticated"]],["advantageous","adj","giving a benefit or a favorable position",["beneficial","lucrative"]],["advent","noun","the arrival or beginning of something important",["onset","precursor"]],["affecting","adj","stirring strong emotion; moving",["compelling","evoke","inspirational","profound","rousing"]],["affinity","noun","a natural liking for or attraction to something",["congruence"]],["aggrandize","verb","to make greater in power, rank, or importance",["amplify","augment","dignify","exaggerate","idealize"]],["aggravate","verb","to make a problem or injury worse",["amplify","compound","exacerbate","incite","provoke"]],["aggressive","adj","forceful and ready to attack or confront",["antagonistic","bold","predatory"]],["allude","verb","to refer to something indirectly",["cite","evoke","prefigure"]],["ambidextrous","adj","able to use both hands equally well",[]],["ambiguity","noun","uncertainty because something has more than one meaning",["ambiguous","ambivalence","equivocal","paradox"]],["ambiguous","adj","having more than one possible meaning",["ambiguity","ambivalent","equivocal","indistinct","nebulous","obscure"]],["ambivalence","noun","mixed or conflicting feelings about something",["ambiguity","ambivalent","hesitancy","vacillating"]],["ambivalent","adj","having mixed feelings about something",["ambiguous","ambivalence","equivocal","hesitancy","tentative","vacillating"]],["ameliorate","verb","to make a bad situation better",["abate","assuage","mitigate","rectify","redress","reform"]],["amorphous","adj","without a clear shape or structure",["abstract","indistinct","nebulous","undifferentiated"]],["amplify","verb","to make larger, louder, or stronger",["accentuate","aggrandize","aggravate","augment","compound","exacerbate","exaggerate","supplement","underscore"]],["analogous","adj","similar in some way, and so comparable",["congruence","interchangeable"]],["animosity","noun","strong dislike or hostility",["antagonistic","antipathy","despise","discord","scorn"]],["annotate","verb","to add notes or comments explaining a text",["interpret","supplement"]],["anomalous","adj","different from what is normal or expected",["anomaly","atypical","discrepant","erratic","heterodox","idiosyncratic","incongruous","inexplicable","novel","oddity","unprecedented"]],["anomaly","noun","something that differs from the usual pattern",["anomalous","atypical","discrepancy","oddity","paradox"]],["antagonist","noun","an opponent, especially one who opposes a hero",["antagonistic"]],["antagonistic","adj","showing active opposition or hostility",["aggressive","animosity","antagonist","antipathy","contentious","predatory"]],["antecedent","noun","something that comes before and leads to another",["onset","precursor","prefigure"]],["anticipate","verb","to expect and prepare for in advance",["extrapolate","forestall","foretell","prefigure","presume","speculate","surmise"]],["antipathy","noun","a deep dislike",["animosity","antagonistic","despise","discord","scorn"]],["aperture","noun","an opening, hole, or gap",[]],["apex","noun","the highest point; the peak",[]],["appeasement","noun","giving in to demands to keep the peace",[]],["appraise","verb","to judge the value or quality of",["esteem","scrutinize"]],["appropriate","adj","suitable for a situation",["adequate","conventional","customary","legitimate","warranted"]],["approximate","adj","close to exact but not completely accurate",["notional","tentative"]],["arbitrary","adj","based on chance or whim, not reason",["desultory","erratic","gratuitous","haphazard"]],["arcane","adj","known or understood by very few people",["elusive","impenetrable","indecipherable","mystifying","obscure"]],["arduous","adj","requiring great effort; hard and tiring",["insuperable","strenuously","tedious"]],["assert","verb","to state firmly and confidently",["postulate","presume","proclaim","reiterate"]],["assuage","verb","to ease or calm an unpleasant feeling",["abate","ameliorate","mitigate","satiate"]],["atypical","adj","not typical; unusual",["anomalous","anomaly","heterodox","idiosyncratic","incongruous","infrequent","novel","oddity","unprecedented"]],["augment","verb","to increase or make larger by adding to",["accrete","accumulate","aggrandize","amplify","buttress","compound","supplement"]],["austere","adj","plain and severe; without comfort",["imposing","rigid","stark","unpretentious"]],["banal","adj","dull and unoriginal",["clichéd","commonplace","conventional","mundane","tedious"]],["bemused","adj","puzzled or confused",["confound","disorienting","mystifying","overwhelmed"]],["beneficial","adj","helpful; producing good results",["advantageous","benevolent","benign","lucrative","vital"]],["benevolent","adj","kind and generous; wishing others well",["beneficial","benign","indulgent"]],["benign","adj","harmless; not causing damage",["beneficial","benevolent","indulgent","innocuous"]],["biased","adj","unfairly favoring one side",["dogmatic"]],["bold","adj","daring and confident; willing to take risks",["aggressive","decisive"]],["buttress","verb","to support or strengthen",["augment","corroborate","entrench","substantiate","supplement","validate"]],["bypass","verb","to go around or avoid",["circumvent","deviate","overlook"]],["calibrate","verb","to adjust a tool so it measures accurately",["regulate"]],["candid","adj","honest and direct; frank",["earnest","genuine","overtly"]],["catastrophic","adj","causing sudden, extreme damage or ruin",["abysmal","disastrous"]],["circumvent","verb","to find a way around a rule or obstacle",["bypass","undermine"]],["cite","verb","to mention a source or example as evidence",["allude"]],["coalesce","verb","to come together to form one whole",["accrete"]],["coarse","adj","rough in texture, or crude in manner",[]],["coincide","verb","to happen at the same time or place",["intersect"]],["coincidence","noun","events happening together by chance",["oddity"]],["collaboration","noun","the act of working together toward a goal",[]],["colloquialism","noun","an informal word or phrase used in speech",[]],["committed","adj","dedicated and loyal to a cause or task",["earnest","persistent"]],["commonplace","adj","ordinary and found everywhere",["banal","clichéd","conventional","customary","mundane","pervasive","ubiquitous"]],["compelling","adj","convincing; strongly holding attention",["affecting","credible","eloquent","indisputable","inspirational","intriguing","plausible","rousing"]],["competent","adj","having enough skill to do something well",["adept","adequate","adroit","proficient"]],["complementary","adj","completing or enhancing each other",["accessory","interdependent","supplementary"]],["compound","verb","to make worse by adding to",["accumulate","aggravate","amplify","augment","exacerbate","precipitate"]],["comprise","verb","to consist of or be made up of",["encompass","entail","subsume"]],["conceal","verb","to hide or keep secret",["obstructed","repress","suppress"]],["concede","verb","to admit something is true, often reluctantly",["acknowledge","succumb","yield"]],["conceptualize","verb","to form an idea or mental picture of",["abstract","devise","perceive"]],["confine","verb","to keep within set limits",["constrain","constrict","isolate","localized","relegate","restrain"]],["conflate","verb","to wrongly treat distinct things as the same",["confound","subsume"]],["conform","verb","to comply with rules or standards",["accommodate","adhere","yield"]],["confound","verb","to confuse or baffle",["bemused","conflate","disorienting","mystifying","stymie"]],["congruence","noun","agreement or harmony between things",["affinity","analogous","consensus"]],["conjecture","noun","a guess based on incomplete evidence",["extrapolate","hypothesize","postulate","presume","speculate","surmise"]],["consensus","noun","general agreement among a group",["congruence","unanimous"]],["consistent","adj","steady over time; also, in agreement",["constant","replicable","uniform"]],["conspicuous","adj","easy to notice; standing out",["discernible","distinct","imposing","manifest","overtly","prominent"]],["constant","adj","unchanging or continuing without pause",["consistent","enduring","habitual","permanent","perpetual","persistent","uniform"]],["constrain","verb","to limit or restrict",["confine","constrict","hinder","impede","inhibit","obligate","preclude","regulate","repress","restrain","stymie","suppress"]],["constrict","verb","to make narrower by squeezing",["confine","constrain","inhibit","obstructed"]],["contentious","adj","causing or likely to cause argument",["antagonistic","controversial","discord","dispute","subversive"]],["contingent","adj","dependent on something else happening",["interdependent","tentative"]],["continuity","noun","an unbroken, consistent flow over time",[]],["contradict","verb","to state the opposite of; to conflict with",["dispute","invalidate","negate","paradox","rebut","refute","repudiate"]],["contrived","adj","artificial and forced; not natural",["clichéd","deceptive","devise","predetermined","premeditated","spurious"]],["controversial","adj","causing public disagreement",["contentious","dispute","heterodox","subversive"]],["convene","verb","to come together for a meeting",[]],["conventional","adj","following traditional customs or methods",["appropriate","banal","clichéd","commonplace","customary","habitual","moderate","mundane"]],["convey","verb","to communicate or make known",["evince","evoke","impart","manifest","underscore"]],["copious","adj","plentiful; in large amounts",["abundant","exhaustive","extensive","profusion","substantial"]],["cordially","adv","in a warm, friendly, and polite way",[]],["corollary","noun","a natural result or consequence",["implication"]],["corroborate","verb","to confirm with additional evidence",["buttress","substantiate","validate","vindicate"]],["corrosive","adj","gradually destroying or wearing away",[]],["counteract","verb","to reduce or cancel an effect by opposing it",["forestall","mitigate","negate","rectify","redress","undermine"]],["counterfactual","adj","about what did not happen but could have",["hypothetical","notional","theoretical"]],["counterproductive","adj","having the opposite of the intended effect",["fruitless","impractical","ineffectual"]],["credible","adj","believable; worthy of trust",["compelling","genuine","infallible","legitimate","plausible","veritable"]],["critical","adj","finding fault; also, crucially important",["cynical","decisive","imperative","operative","paramount","skeptical","vital"]],["customary","adj","usual according to tradition or habit",["appropriate","commonplace","conventional","habitual","mundane"]],["cynical","adj","distrustful of people's sincerity or motives",["critical","misanthropic","skeptical"]],["deceptive","adj","giving a false impression; misleading",["contrived","fraudulent","misrepresent","ostensible","predatory","spurious"]],["decisive","adj","settling an outcome; able to choose firmly",["bold","critical","operative","paramount","premeditated","resolve"]],["deficient","adj","lacking something needed; not enough",["abysmal","inadequate","ineffectual","paucity"]],["defunct","adj","no longer existing or operating",["dormant","obsolete"]],["defy","verb","to openly resist or refuse to obey",["disregard","repudiate","scorn"]],["delegate","verb","to hand a task or authority to someone else",["designate","prescribe","relegate"]],["deliberation","noun","long, careful thought or discussion",["premeditated"]],["delicate","adj","easily damaged; also needing tactful care",["fragile","intricate","nuanced","precarious","sensitive","subtle","tenuous"]],["demarcate","verb","to mark the limits or boundaries of",["demarcation","designate"]],["demarcation","noun","a dividing line, or the act of setting one",["demarcate"]],["denigrate","verb","to unfairly criticize or belittle",["denounce","despise","discount","dismiss","disparage","scorn","undermine"]],["denounce","verb","to publicly declare to be wrong or evil",["denigrate","disparage","oust","renounce","repudiate","scorn"]],["deplete","verb","to use up or greatly reduce a supply",["diminish"]],["derived","adj","obtained or developed from another source",["acquired"]],["designate","verb","to officially choose or name for a purpose",["delegate","demarcate","predetermined","premeditated","prescribe"]],["despise","verb","to dislike intensely; to view with contempt",["animosity","antipathy","denigrate","disparage","scorn"]],["desultory","adj","lacking plan or purpose; halfhearted",["arbitrary","erratic","haphazard","offhand","superficial"]],["detract","verb","to lessen the value or quality of",["diminish","overshadow","undermine"]],["deviate","verb","to depart from an expected course or norm",["bypass","diverge"]],["devise","verb","to plan or invent through careful thought",["conceptualize","contrived","fabricate","improvise"]],["dignify","verb","to treat as worthy of honor or attention",["aggrandize","esteem","idealize","revere","validate"]],["diminish","verb","to make or become smaller or less",["abate","deplete","detract","mitigate","negate","undermine"]],["disastrous","adj","causing great damage or total failure",["abysmal","catastrophic"]],["discernible","adj","able to be noticed or detected",["conspicuous","distinct","manifest","perceive","tangible"]],["disconcerting","adj","unsettling; causing unease",["disorienting","distressed","mystifying"]],["discord","noun","disagreement; lack of harmony",["animosity","antipathy","contentious","dispute"]],["discount","verb","to treat as unimportant or unreliable",["denigrate","dismiss","disparage","disregard","neglect","overlook","repudiate"]],["discrepancy","noun","a mismatch between things that should agree",["anomaly","discrepant","incongruous"]],["discrepant","adj","differing; not in agreement",["anomalous","discrepancy","disparate","distinct","diverge","incongruous"]],["discretion","noun","freedom to decide; tactful good judgment",["judicious","moderation","prudently"]],["disengage","verb","to detach or withdraw from involvement",["abstain","isolate","withdraw"]],["dismiss","verb","to reject as unworthy of consideration",["denigrate","discount","disparage","disregard","neglect","oust","overlook","repudiate","scorn","waive"]],["disorienting","adj","causing a loss of one's sense of direction",["bemused","confound","disconcerting","mystifying","overwhelmed"]],["disparage","verb","to speak of as having little worth",["denigrate","denounce","despise","discount","dismiss","scorn","undermine"]],["disparate","adj","fundamentally different in kind",["discrepant","distinct","diverge","diverse","heterogeneous"]],["disperse","verb","to scatter or spread widely",["diverge","popularize","ramify"]],["dispute","noun","a disagreement or argument",["contentious","contradict","controversial","discord","rebut","refute"]],["disregard","verb","to pay no attention to; to ignore",["defy","discount","dismiss","indifference","neglect","overlook","waive"]],["distinct","adj","clearly separate or different; easy to notice",["conspicuous","discernible","discrepant","disparate","diverse","stark","vivid"]],["distressed","adj","very upset or anxious; in trouble",["disconcerting","overwhelmed"]],["diverge","verb","to split off in different directions",["deviate","discrepant","disparate","disperse","ramify"]],["diverse","adj","made up of many different kinds",["disparate","distinct","heterogeneous","multifaceted"]],["dogmatic","adj","insisting one's beliefs are beyond question",["biased","recalcitrant","rigid","unyielding"]],["dominance","noun","power or control over others",["omnipotent","overshadow","paramount","prestige","prevail"]],["dormant","adj","inactive for now but able to revive",["defunct","insensible","latent"]],["dynamic","adj","constantly changing; full of energy",["variable","volatile"]],["earnest","adj","sincere and serious in intent",["candid","committed","genuine","persistent"]],["eclipse","verb","to surpass so as to make seem less important",["exceed","obstructed","outstrip","overshadow","surpass","transcend"]],["efficacy","noun","the power to produce the desired result",["feasible","viable"]],["eloquent","adj","fluent, expressive, and persuasive",["compelling","inspirational","lucid","rousing"]],["elusive","adj","hard to find, catch, or pin down",["arcane","fleeting","imperceptible","inexplicable","intangible","mystifying","nebulous","obscure"]],["emulate","verb","to imitate in hopes of equaling someone",["mimic","simulate"]],["encompass","verb","to include or contain",["accommodate","comprise","engulf","entail","pervasive","span","subsume"]],["encounter","verb","to meet, especially unexpectedly",["perceive"]],["enduring","adj","lasting for a long time",["constant","permanent","perpetual","persistent","resilient","robust"]],["engender","verb","to cause or give rise to",["evoke","foster","incite","induce","nurture","precipitate","provoke","yield"]],["engulf","verb","to surround and swallow up completely",["encompass","overwhelmed","pervasive","saturate"]],["entail","verb","to involve as a necessary part",["comprise","encompass","obligate"]],["entrench","verb","to establish so firmly that change is hard",["buttress","permanent","preserve"]],["enumerate","verb","to list or name things one by one",[]],["epitomize","verb","to be a perfect example of",["exemplify","manifest"]],["equitable","adj","fair and just to everyone involved",["impartial"]],["equivocal","adj","open to more than one reading; unclear",["ambiguity","ambiguous","ambivalent","indistinct","nebulous","tentative","vacillating"]],["erratic","adj","irregular and unpredictable",["anomalous","arbitrary","desultory","haphazard","infrequent","precarious","vacillating","variable","volatile"]],["esteem","noun","respect and admiration",["appraise","dignify","prestige","revere","reverence"]],["evince","verb","to show or reveal clearly",["convey","manifest"]],["evoke","verb","to bring a memory or feeling to mind",["affecting","allude","convey","engender","induce","precipitate","prefigure","provoke"]],["exacerbate","verb","to make a bad situation worse",["aggravate","amplify","compound","precipitate"]],["exactitude","noun","great precision and accuracy",["verisimilitude"]],["exaggerate","verb","to overstate; to make seem bigger than it is",["accentuate","aggrandize","amplify","misrepresent"]],["exceed","verb","to go beyond a limit or amount",["eclipse","outstrip","surpass","transcend"]],["exemplify","verb","to serve as a typical instance of",["epitomize","manifest"]],["exhaustive","adj","thorough and complete; covering everything",["copious","extensive","meticulous"]],["exorbitant","adj","far too high in price or amount",["prohibitive"]],["explicable","adj","able to be explained or accounted for",[]],["exploit","verb","to make full use of, often unfairly",["predatory"]],["extensive","adj","large in amount or range; broad",["abundant","copious","exhaustive","pervasive","profound","substantial"]],["extraneous","adj","not relevant or essential",["gratuitous","inconsequential","irrelevant","ornamental","peripheral","redundant","superfluous"]],["extrapolate","verb","to estimate beyond known data from a trend",["anticipate","conjecture","foretell","hypothesize","postulate","presume","speculate","surmise"]],["fabricate","verb","to invent something false; to construct",["devise","misrepresent","simulate"]],["familiarize","verb","to make well acquainted with something",[]],["feasible","adj","possible and practical to do",["efficacy","plausible","pragmatic","viable"]],["fleeting","adj","lasting only a very short time",["elusive"]],["forestall","verb","to prevent by acting in advance",["anticipate","counteract","hinder","impede","inhibit","mitigate","preclude","stymie"]],["foretell","verb","to predict what will happen",["anticipate","extrapolate","prefigure"]],["forfeiture","noun","the loss of something as a penalty",["waive"]],["foster","verb","to encourage the growth of",["engender","incite","induce","nurture","popularize","preserve"]],["fragile","adj","easily broken or damaged",["delicate","precarious","sensitive","susceptible","tenuous"]],["fraudulent","adj","deceitful; intended to cheat",["deceptive","illicit","predatory","spurious"]],["frivolous","adj","not serious; silly or trivial",["impractical","inconsequential","insignificant","offhand","superficial"]],["fruitless","adj","producing no useful result",["counterproductive","ineffectual"]],["gauche","adj","socially awkward; tactless",["incongruous"]],["genuine","adj","real; sincere",["candid","credible","earnest","legitimate","plausible","tangible","veritable"]],["grapple","verb","to struggle to deal with",[]],["gratuitous","adj","unnecessary; without good reason",["arbitrary","extraneous","irrelevant","offhand","ornamental","redundant","superfluous"]],["habitual","adj","done regularly by long custom",["constant","conventional","customary","mundane","perpetual","persistent"]],["haphazard","adj","lacking order or plan; random",["arbitrary","desultory","erratic"]],["hastily","adv","quickly and often carelessly",["abrupt","inadvertently","offhand"]],["heretofore","adv","until now; before this time",[]],["hesitancy","noun","reluctance or uncertainty before acting",["ambivalence","ambivalent"]],["heterodox","adj","departing from accepted beliefs",["anomalous","atypical","controversial","individualistic","subversive"]],["heterogeneous","adj","made up of varied, unlike parts",["disparate","diverse","multifaceted"]],["hinder","verb","to slow or get in the way of",["constrain","forestall","impede","inhibit","obstructed","preclude","restrain","stymie","undermine"]],["hoard","verb","to gather and store away a large supply",["accumulate","preserve","retain"]],["homogeneous","adj","of the same kind throughout; uniform",["interchangeable","undifferentiated","uniform"]],["hypothesize","verb","to propose an explanation to be tested",["conjecture","extrapolate","postulate","presume","speculate","surmise"]],["hypothetical","adj","imagined or assumed for argument's sake",["abstract","counterfactual","notional","tentative","theoretical"]],["idealize","verb","to see as more perfect than it really is",["aggrandize","dignify","revere"]],["idiosyncratic","adj","peculiar to one person; quirky",["anomalous","atypical","individualistic"]],["illicit","adj","forbidden by law or rules",["fraudulent","subversive"]],["illuminate","verb","to make clear; to light up",["accentuate","underscore"]],["imminent","adj","about to happen very soon",["impending","ineluctable","inevitable","precarious","prefigure"]],["immune","adj","protected from; not affected by",["insensible","inviolable"]],["impart","verb","to pass on knowledge or a quality",["convey"]],["impartial","adj","fair; not favoring any side",["equitable","neutrality"]],["impede","verb","to delay or block progress",["constrain","forestall","hinder","inhibit","obstructed","preclude","restrain","stymie","undermine"]],["impending","adj","about to happen, often threateningly",["imminent","ineluctable","inevitable"]],["impenetrable","adj","impossible to pass through or understand",["arcane","indecipherable","inexplicable","insuperable","mystifying","obscure","obstructed"]],["imperative","adj","absolutely necessary; urgent",["critical","mandatory","obligate","paramount","vital"]],["imperceptible","adj","too slight or gradual to be noticed",["elusive","inconspicuous","indistinct","insignificant","negligible","subtle","unobtrusive"]],["implement","verb","to put a plan or decision into effect",[]],["implication","noun","something suggested but not stated outright",["corollary"]],["implicit","adj","understood or suggested without being said",["latent","notional","subtle"]],["imposing","adj","grand and impressive in size or appearance",["austere","conspicuous","prominent","stark"]],["impractical","adj","not sensible or workable in real situations",["counterproductive","frivolous","prohibitive"]],["improvise","verb","to create or perform without preparation",["devise","offhand"]],["inadequate","adj","not enough or not good enough for a purpose",["abysmal","deficient","ineffectual","paucity"]],["inadvertently","adv","without meaning to; by accident",["hastily","involuntarily"]],["incite","verb","to stir up or urge on, often to violence",["aggravate","engender","foster","induce","precipitate","provoke"]],["incongruous","adj","out of place; not fitting the surroundings",["anomalous","atypical","discrepancy","discrepant","gauche","paradox"]],["inconsequential","adj","unimportant; having little or no effect",["extraneous","frivolous","innocuous","insignificant","irrelevant","negligible","peripheral","superficial","superfluous"]],["inconspicuous","adj","not easily noticed; not standing out",["imperceptible","indistinct","obscure","peripheral","subtle","unassuming","unobtrusive"]],["indecipherable","adj","impossible to read or make sense of",["arcane","impenetrable","indistinct","inexplicable","mystifying","nebulous","obscure"]],["indifference","noun","lack of interest or concern",["disregard","insensible","neutrality"]],["indisputable","adj","impossible to question or deny",["compelling","infallible","undeniable","veritable"]],["indistinct","adj","not clear or sharply defined",["ambiguous","amorphous","equivocal","imperceptible","inconspicuous","indecipherable","nebulous","obscure","subtle","undifferentiated"]],["individualistic","adj","valuing independence over group conformity",["heterodox","idiosyncratic"]],["indoctrinate","verb","to teach someone to accept beliefs uncritically",[]],["induce","verb","to bring about, or to persuade someone to act",["engender","evoke","foster","incite","precipitate","provoke"]],["indulge","verb","to allow oneself or others a pleasure",["accommodate","indulgent","nurture","satiate"]],["indulgent","adj","overly generous or lenient toward others",["benevolent","benign","indulge"]],["ineffectual","adj","failing to produce the intended result",["counterproductive","deficient","fruitless","inadequate"]],["ineluctable","adj","impossible to avoid or escape",["imminent","impending","inevitable","insuperable","predetermined"]],["inevitable","adj","certain to happen; unavoidable",["imminent","impending","ineluctable","predetermined"]],["inexplicable","adj","impossible to explain or account for",["anomalous","elusive","impenetrable","indecipherable","mystifying"]],["infallible","adj","never wrong; incapable of making mistakes",["credible","indisputable","omnipotent"]],["infrequent","adj","not happening often; rare",["atypical","erratic"]],["inhibit","verb","to hold back, slow, or prevent",["constrain","constrict","forestall","hinder","impede","preclude","repress","restrain","stymie","suppress","undermine"]],["innocuous","adj","harmless; not likely to offend",["benign","inconsequential"]],["innovative","adj","introducing new ideas or methods",["novel","sophisticated","unprecedented"]],["insensible","adj","unaware of or unable to feel something",["dormant","immune","indifference"]],["insignificant","adj","too small or unimportant to matter",["frivolous","imperceptible","inconsequential","irrelevant","negligible","obscure","peripheral"]],["inspirational","adj","stirring others to feel motivated or uplifted",["affecting","compelling","eloquent","rousing"]],["insuperable","adj","impossible to overcome",["arduous","impenetrable","ineluctable","prohibitive"]],["intangible","adj","not physical; unable to be touched",["abstract","elusive","notional","theoretical"]],["interchangeable","adj","able to be swapped for one another",["analogous","homogeneous","uniform"]],["interdependent","adj","relying on one another",["complementary","contingent"]],["interject","verb","to break in with a sudden remark",[]],["interpret","verb","to explain or decide on the meaning of",["annotate","perceive"]],["intersect","verb","to cross or meet at a point",["coincide"]],["intricate","adj","very detailed and complicated",["delicate","multifaceted","nuanced","sophisticated"]],["intriguing","adj","arousing curiosity or interest",["compelling","mystifying"]],["invalidate","verb","to prove false or make legally void",["contradict","negate","rebut","refute","repudiate","undermine"]],["inviolable","adj","too sacred or important to be broken",["immune","permanent","rigid","unyielding"]],["involuntarily","adv","without conscious control or choice",["inadvertently"]],["irrelevant","adj","not connected to the matter at hand",["extraneous","gratuitous","inconsequential","insignificant","negligible","peripheral","redundant","superfluous"]],["isolate","verb","to set apart or separate from others",["confine","disengage","localized","withdraw"]],["judicious","adj","wise and careful in making decisions",["adroit","discretion","observant","pragmatic","prudently"]],["juxtapose","verb","to place side by side for comparison",[]],["laconic","adj","using very few words",["abrupt","offhand","reticent","secretive"]],["latent","adj","present but hidden or not yet developed",["dormant","implicit"]],["legitimate","adj","lawful, or reasonable and justified",["appropriate","credible","genuine","operative","plausible","veritable","warranted"]],["localized","adj","limited to a particular area",["confine","isolate","peripheral"]],["lucid","adj","clear and easy to understand",["eloquent","vivid"]],["lucrative","adj","producing a lot of money; profitable",["advantageous","beneficial","viable"]],["mandatory","adj","required by a rule or law",["imperative","obligate","predetermined","prescribe","vital"]],["manifest","verb","to show or reveal clearly",["conspicuous","convey","discernible","epitomize","evince","exemplify","ostensible","overtly","tangible","undeniable"]],["meticulous","adj","extremely careful and precise",["exhaustive","observant"]],["mimic","verb","to imitate closely",["emulate","simulate"]],["misanthropic","adj","disliking and distrusting people in general",["cynical"]],["misrepresent","verb","to describe falsely or misleadingly",["deceptive","exaggerate","fabricate"]],["mitigate","verb","to make less severe or harmful",["abate","ameliorate","assuage","counteract","diminish","forestall","moderate","rectify"]],["moderate","adj","average in amount or degree; not extreme",["adequate","conventional","mitigate","moderation"]],["moderation","noun","the avoidance of excess or extremes",["discretion","moderate","neutrality"]],["multifaceted","adj","having many different aspects or sides",["diverse","heterogeneous","intricate","nuanced","sophisticated"]],["mundane","adj","ordinary and dull; lacking excitement",["banal","clichéd","commonplace","conventional","customary","habitual","tedious"]],["mystifying","adj","deeply puzzling or confusing",["arcane","bemused","confound","disconcerting","disorienting","elusive","impenetrable","indecipherable","inexplicable","intriguing"]],["nebulous","adj","vague, hazy, or unclear in form or meaning",["abstract","ambiguous","amorphous","elusive","equivocal","indecipherable","indistinct","notional","obscure","tenuous","theoretical","undifferentiated"]],["negate","verb","to cancel out or make ineffective",["contradict","counteract","diminish","invalidate","preclude","rebut","refute","repudiate","undermine"]],["neglect","verb","to fail to give proper care or attention to",["discount","dismiss","disregard","overlook"]],["negligible","adj","too small or minor to matter",["imperceptible","inconsequential","insignificant","irrelevant","paucity","subtle"]],["neutrality","noun","the state of not taking sides",["impartial","indifference","moderation"]],["notional","adj","existing only as an idea; theoretical",["abstract","approximate","counterfactual","hypothetical","implicit","intangible","nebulous","tentative","theoretical"]],["novel","adj","new and original; unlike anything before",["anomalous","atypical","innovative","unprecedented"]],["nuanced","adj","showing subtle distinctions or shades of meaning",["delicate","intricate","multifaceted","sophisticated","subtle"]],["nurture","verb","to care for and encourage the growth of",["engender","foster","indulge","preserve"]],["obligate","verb","to bind someone legally or morally to act",["constrain","entail","imperative","mandatory","prescribe"]],["obscure","adj","not well known; hard to see or understand",["ambiguous","arcane","elusive","impenetrable","inconspicuous","indecipherable","indistinct","insignificant","nebulous","unassuming"]],["observant","adj","quick to notice details",["judicious","meticulous","perceive","sensitive","vigilance"]],["obsolete","adj","no longer used; out of date",["defunct"]],["obstructed","adj","blocked so that passage or view is difficult",["conceal","constrict","eclipse","hinder","impede","impenetrable","overshadow","preclude","stymie"]],["oddity","noun","a strange or unusual person, thing, or trait",["anomalous","anomaly","atypical","coincidence","paradox"]],["offhand","adj","casual and done without thought or preparation",["desultory","frivolous","gratuitous","hastily","improvise","laconic","superficial"]],["omnipotent","adj","having unlimited power",["dominance","infallible"]],["onset","noun","the beginning of something, often unpleasant",["advent","antecedent","precursor"]],["operative","adj","in effect; working; most relevant",["critical","decisive","legitimate","paramount","viable","vital"]],["ornamental","adj","serving to decorate rather than for use",["accessory","extraneous","gratuitous","superfluous"]],["ostensible","adj","stated or appearing true, but perhaps not so",["deceptive","manifest","superficial"]],["oust","verb","to force out of a position or place",["denounce","dismiss","relegate"]],["outstrip","verb","to exceed or move faster than",["eclipse","exceed","overshadow","prevail","surpass","transcend"]],["overlook","verb","to fail to notice or consider",["bypass","discount","dismiss","disregard","neglect"]],["overshadow","verb","to make seem less important by comparison",["detract","dominance","eclipse","obstructed","outstrip","surpass","transcend","undermine"]],["overtly","adv","openly and plainly; not secretly",["candid","conspicuous","manifest","strenuously"]],["overwhelmed","adj","overpowered by too much of something",["bemused","disorienting","distressed","engulf","satiate","saturate","succumb"]],["paradox","noun","a statement that seems contradictory yet may be true",["ambiguity","anomaly","contradict","incongruous","oddity"]],["paramount","adj","more important than anything else",["critical","decisive","dominance","imperative","operative","prominent","substantial","vital"]],["paucity","noun","a lack or very small amount of something",["deficient","inadequate","negligible","sparingly"]],["perceive","verb","to notice or become aware of through the senses",["conceptualize","discernible","encounter","interpret","observant","presume","sensitive","surmise"]],["peripheral","adj","on the edge; not central or most important",["extraneous","inconsequential","inconspicuous","insignificant","irrelevant","localized","subordinate","superficial","superfluous"]],["permanent","adj","lasting forever or for a very long time",["constant","enduring","entrench","inviolable","perpetual","persistent"]],["perpetual","adj","never ending or changing; constant",["constant","enduring","habitual","permanent","persistent","ubiquitous"]],["persistent","adj","continuing firmly despite difficulty",["committed","constant","earnest","enduring","habitual","permanent","perpetual","recalcitrant","resilient","unyielding"]],["pervasive","adj","spread throughout every part",["commonplace","encompass","engulf","extensive","profound","saturate","ubiquitous"]],["plausible","adj","reasonable and likely to be true",["compelling","credible","feasible","genuine","legitimate","veritable","viable","warranted"]],["popularize","verb","to make widely known or liked",["disperse","foster","proclaim","proliferate"]],["postulate","verb","to propose as true, as a basis for reasoning",["assert","conjecture","extrapolate","hypothesize","presume","speculate","surmise","theoretical"]],["pragmatic","adj","practical and focused on real results",["feasible","judicious","prudently","viable"]],["precarious","adj","unstable and likely to fall or fail",["delicate","erratic","fragile","imminent","tenuous","volatile"]],["precipitate","verb","to cause something to happen suddenly",["abrupt","compound","engender","evoke","exacerbate","incite","induce","provoke"]],["preclude","verb","to prevent or make impossible in advance",["constrain","forestall","hinder","impede","inhibit","negate","obstructed","prohibitive","stymie"]],["precursor","noun","something that comes before and leads to another",["advent","antecedent","onset","prefigure"]],["predatory","adj","hunting other animals; exploiting the weak",["aggressive","antagonistic","deceptive","exploit","fraudulent"]],["predetermined","adj","decided or settled in advance",["contrived","designate","ineluctable","inevitable","mandatory","premeditated","prescribe"]],["prefigure","verb","to show or suggest something in advance",["allude","antecedent","anticipate","evoke","foretell","imminent","precursor"]],["premeditated","adj","planned or thought out beforehand",["contrived","decisive","deliberation","designate","predetermined"]],["prescribe","verb","to order or set down as a rule or remedy",["delegate","designate","mandatory","obligate","predetermined","regulate","sanction"]],["preserve","verb","to keep safe from harm, change, or decay",["entrench","foster","hoard","nurture","prolong","retain"]],["prestige","noun","widespread respect and admiration",["dominance","esteem","prominent","reverence"]],["presume","verb","to suppose something is true without proof",["anticipate","assert","conjecture","extrapolate","hypothesize","perceive","postulate","speculate","surmise"]],["pretentious","adj","showily trying to seem important or cultured",[]],["prevail","verb","to win out; to be widespread",["dominance","outstrip"]],["proclaim","verb","to announce publicly and officially",["assert","popularize"]],["proficient","adj","skilled and capable through practice",["adept","adroit","competent"]],["profound","adj","very deep or intense in meaning or effect",["affecting","extensive","pervasive","substantial"]],["profusion","noun","a large, plentiful amount",["abundant","copious"]],["prohibitive","adj","so high or severe that it prevents action",["exorbitant","impractical","insuperable","preclude"]],["proliferate","verb","to increase rapidly in number",["accumulate","popularize"]],["prolong","verb","to make something last longer",["preserve"]],["prominent","adj","important and well known; easily noticed",["conspicuous","imposing","paramount","prestige"]],["proponent","noun","a person who argues in favor of something",[]],["provoke","verb","to cause a strong reaction; to anger",["aggravate","engender","evoke","incite","induce","precipitate"]],["prudently","adv","with careful good judgment",["discretion","judicious","pragmatic"]],["ramify","verb","to branch out or split into parts",["disperse","diverge"]],["rationalize","verb","to justify with reasons that only seem logical",["validate"]],["rebut","verb","to argue against with opposing evidence",["contradict","dispute","invalidate","negate","refute","repudiate"]],["recalcitrant","adj","stubbornly refusing to obey or cooperate",["dogmatic","persistent","rigid","unyielding"]],["recant","verb","to formally take back a statement or belief",["acknowledge","renounce","repudiate","withdraw"]],["receptive","adj","willing to consider new ideas",["responsive","sensitive","susceptible"]],["reciprocate","verb","to return a favor or feeling in kind",["retaliate"]],["rectify","verb","to correct or set right",["ameliorate","counteract","mitigate","redress","reform","resolve"]],["redefine","verb","to change the meaning or nature of",["reform"]],["redress","verb","to set right a wrong or injustice",["ameliorate","counteract","rectify","reform"]],["redundant","adj","unneeded because it repeats something else",["extraneous","gratuitous","irrelevant","superfluous"]],["reform","verb","to change something in order to improve it",["ameliorate","rectify","redefine","redress"]],["refute","verb","to prove to be false",["contradict","dispute","invalidate","negate","rebut","repudiate"]],["regulate","verb","to control by rules or adjust as needed",["calibrate","constrain","prescribe","restrain"]],["reiterate","verb","to say again, often for emphasis",["accentuate","assert","underscore"]],["relegate","verb","to move to a lower or less important place",["confine","delegate","oust","subordinate"]],["renounce","verb","to formally give up or reject",["abstain","denounce","recant","repudiate","waive","withdraw"]],["replenish","verb","to fill up again; to restore a supply",["supplement"]],["replicable","adj","able to be repeated with the same results",["consistent"]],["repress","verb","to hold back or keep under control",["conceal","constrain","inhibit","restrain","suppress"]],["reprieve","noun","a temporary relief from something bad",[]],["repudiate","verb","to reject or refuse to accept",["contradict","defy","denounce","discount","dismiss","invalidate","negate","rebut","recant","refute","renounce"]],["resilient","adj","able to recover quickly from difficulty",["enduring","persistent","robust"]],["resolve","verb","to settle or find a solution to",["decisive","rectify"]],["responsive","adj","reacting quickly and helpfully",["receptive","sensitive"]],["restrain","verb","to hold back or keep in check",["abstain","confine","constrain","hinder","impede","inhibit","regulate","repress","stymie","suppress"]],["retain","verb","to keep or continue to have",["hoard","preserve"]],["retaliate","verb","to strike back in response to an attack",["reciprocate"]],["reticent","adj","reluctant to share thoughts or feelings",["laconic","secretive","unassuming","unobtrusive"]],["revere","verb","to deeply respect and admire",["dignify","esteem","idealize","reverence"]],["reverence","noun","deep respect, often mixed with awe",["esteem","prestige","revere"]],["rigid","adj","stiff; unable to bend or change",["austere","dogmatic","inviolable","recalcitrant","unyielding"]],["robust","adj","strong, healthy, and sturdy",["enduring","resilient","substantial"]],["rousing","adj","exciting; stirring strong feeling",["affecting","compelling","eloquent","inspirational"]],["rudimentary","adj","basic and undeveloped",[]],["sanction","verb","to give official approval to",["prescribe","validate"]],["sanguine","adj","hopeful and optimistic",[]],["satiate","verb","to fully satisfy a hunger or desire",["assuage","indulge","overwhelmed","saturate"]],["saturate","verb","to soak or fill completely",["engulf","overwhelmed","pervasive","satiate"]],["scorn","verb","to treat with contempt; to reject as unworthy",["animosity","antipathy","defy","denigrate","denounce","despise","dismiss","disparage"]],["scrutinize","verb","to examine very closely and carefully",["appraise"]],["secretive","adj","inclined to hide information from others",["laconic","reticent"]],["sensitive","adj","quick to detect or react to small changes",["delicate","fragile","observant","perceive","receptive","responsive","susceptible"]],["simulate","verb","to imitate the conditions or look of",["emulate","fabricate","mimic"]],["skeptical","adj","doubtful; not easily convinced",["critical","cynical"]],["sophisticated","adj","complex and highly developed",["adept","adroit","innovative","intricate","multifaceted","nuanced"]],["span","noun","the full length of time or distance covered",["encompass"]],["sparingly","adv","in small amounts; using very little",["paucity"]],["speculate","verb","to form a theory without firm evidence",["anticipate","conjecture","extrapolate","hypothesize","postulate","presume","surmise"]],["spurious","adj","false, though appearing genuine",["contrived","deceptive","fraudulent"]],["stark","adj","bleak and bare; also sharply clear",["austere","distinct","imposing","vivid"]],["strenuously","adv","with great effort, energy, or force",["arduous","overtly"]],["sturdily","adv","in a strong, solid, well-built way",[]],["stymie","verb","to block or prevent progress",["confound","constrain","forestall","hinder","impede","inhibit","obstructed","preclude","restrain","undermine"]],["subordinate","adj","lower in rank or importance",["accessory","peripheral","relegate"]],["substantial","adj","large in amount, size, or importance",["abundant","copious","extensive","paramount","profound","robust"]],["substantiate","verb","to support a claim with evidence",["buttress","corroborate","validate","vindicate"]],["subsume","verb","to include within a larger group or category",["comprise","conflate","encompass"]],["subtle","adj","so slight or delicate it is hard to notice",["delicate","imperceptible","implicit","inconspicuous","indistinct","negligible","nuanced","unobtrusive"]],["subversive","adj","seeking to undermine an established authority",["contentious","controversial","heterodox","illicit","undermine"]],["succumb","verb","to give in to a stronger force or desire",["concede","overwhelmed","yield"]],["superficial","adj","concerned only with the surface; shallow",["desultory","frivolous","inconsequential","offhand","ostensible","peripheral"]],["superfluous","adj","more than is needed; unnecessary",["extraneous","gratuitous","inconsequential","irrelevant","ornamental","peripheral","redundant"]],["supplement","verb","to add to something to improve or complete it",["accessory","amplify","annotate","augment","buttress","replenish","supplementary"]],["supplementary","adj","added to complete or enhance something",["accessory","complementary","supplement"]],["suppress","verb","to forcibly stop or hold back",["conceal","constrain","inhibit","repress","restrain"]],["surmise","verb","to guess based on limited evidence",["anticipate","conjecture","extrapolate","hypothesize","perceive","postulate","presume","speculate"]],["surpass","verb","to go beyond or be better than",["eclipse","exceed","outstrip","overshadow","transcend"]],["susceptible","adj","easily affected or harmed by something",["fragile","receptive","sensitive"]],["tangible","adj","real and able to be touched or measured",["discernible","genuine","manifest","vivid"]],["tedious","adj","long, dull, and tiresome",["arduous","banal","mundane"]],["tentative","adj","not yet final; uncertain or hesitant",["ambivalent","approximate","contingent","equivocal","hypothetical","notional"]],["tenuous","adj","very weak or slight; flimsy",["delicate","fragile","nebulous","precarious"]],["theoretical","adj","based on ideas rather than practice",["abstract","counterfactual","hypothetical","intangible","nebulous","notional","postulate"]],["tranquil","adj","calm and peaceful",[]],["transcend","verb","to rise above or go beyond limits",["eclipse","exceed","outstrip","overshadow","surpass"]],["ubiquitous","adj","found everywhere",["abundant","commonplace","perpetual","pervasive"]],["unanimous","adj","agreed upon by everyone involved",["consensus"]],["unassuming","adj","modest; not seeking attention",["inconspicuous","obscure","reticent","unobtrusive","unpretentious"]],["undeniable","adj","impossible to dispute; clearly true",["indisputable","manifest"]],["undermine","verb","to gradually weaken or damage",["circumvent","counteract","denigrate","detract","diminish","disparage","hinder","impede","inhibit","invalidate","negate","overshadow","stymie","subversive"]],["underscore","verb","to emphasize or draw attention to",["accentuate","amplify","convey","illuminate","reiterate"]],["undifferentiated","adj","not separated into distinct kinds",["amorphous","homogeneous","indistinct","nebulous","uniform"]],["uniform","adj","the same throughout; not varying",["consistent","constant","homogeneous","interchangeable","undifferentiated"]],["unobtrusive","adj","not attracting attention; low-key",["imperceptible","inconspicuous","reticent","subtle","unassuming","unpretentious"]],["unprecedented","adj","never done or seen before",["anomalous","atypical","innovative","novel"]],["unpretentious","adj","simple and modest; not showy",["austere","unassuming","unobtrusive"]],["unyielding","adj","firm and refusing to give way",["dogmatic","inviolable","persistent","recalcitrant","rigid"]],["vacillating","adj","switching back and forth between opinions",["ambivalence","ambivalent","equivocal","erratic","variable","volatile"]],["validate","verb","to confirm that something is correct",["buttress","corroborate","dignify","rationalize","sanction","substantiate","vindicate"]],["variable","adj","likely to change; not consistent",["dynamic","erratic","vacillating","volatile"]],["verisimilitude","noun","the appearance of being true or real",["exactitude"]],["veritable","adj","truly deserving the name; real",["credible","genuine","indisputable","legitimate","plausible"]],["viable","adj","capable of working or succeeding",["efficacy","feasible","lucrative","operative","plausible","pragmatic"]],["vigilance","noun","careful watchfulness for danger",["observant"]],["vindicate","verb","to clear of blame or prove right",["corroborate","substantiate","validate"]],["vital","adj","absolutely necessary; essential",["beneficial","critical","imperative","mandatory","operative","paramount"]],["vivid","adj","bright and strikingly clear",["distinct","lucid","stark","tangible"]],["volatile","adj","likely to change suddenly and unpredictably",["dynamic","erratic","precarious","vacillating","variable"]],["waive","verb","to set aside a right, rule, or fee",["abstain","dismiss","disregard","forfeiture","renounce"]],["warranted","adj","justified; having good reason",["appropriate","legitimate","plausible"]],["withdraw","verb","to pull back or remove",["abstain","disengage","isolate","recant","renounce"]],["yield","verb","to produce; also, to give way",["concede","conform","engender","succumb"]]];   // [word, part of speech, definition, confusables]
+const LENGTHS = [90, 120], CLEAR_BONUS = 1000;   // game length choices, in seconds
+const POS = {adj:"adj.", verb:"verb", noun:"noun", adv:"adv."};
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const fmt = n => n.toLocaleString("en-US");
+const points = L => L <= 3 ? 100 : L === 4 ? 400 : L === 5 ? 800 : 1400 + 400 * (L - 6);
+function toast(t){ const d = document.createElement("div"); d.className = "toast"; d.textContent = t; document.body.appendChild(d); setTimeout(() => d.remove(), 2200); }
+
+/* ---------------------------------------------------------------- seeded dealing */
+function seeded(seed){
+  let s = 0; for (const ch of String(seed)) s = (Math.imul(s, 31) + ch.charCodeAt(0)) | 0;
+  return () => { s = (s + 0x6D2B79F5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+}
+const NB = [...Array(16).keys()].map(i => {
+  const r = i >> 2, c = i & 3, out = [];
+  for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++)
+    if ((dr || dc) && r + dr >= 0 && r + dr < 4 && c + dc >= 0 && c + dc < 4) out.push((r + dr) * 4 + c + dc);
+  return out;
+});
+const adjacent = (a, b) => NB[a].includes(b);
+// Lay a word along a path of neighbouring tiles. A tile already holding the right letter may be
+// shared with an earlier word, which is what lets three long words fit in sixteen tiles.
+function placeWord(grid, word, rand, budget){
+  const path = [], used = new Set();
+  const shuffled = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+  const prefer = (cells, ch) => shuffled(cells).sort((a, b) => (grid[b] === ch) - (grid[a] === ch));
+  function dfs(k, cell){
+    if (--budget.n < 0 || used.has(cell) || (grid[cell] && grid[cell] !== word[k])) return false;
+    used.add(cell); path.push(cell);
+    if (k === word.length - 1) return true;
+    for (const n of prefer(NB[cell], word[k + 1])) if (dfs(k + 1, n)) return true;
+    used.delete(cell); path.pop(); return false;
+  }
+  for (const s of prefer([...Array(16).keys()], word[0])) if (dfs(0, s)) { const g = grid.slice(); path.forEach((c, i) => g[c] = word[i]); return g; }
+  return null;
+}
+const FILL = "eeeeeaaaaiiiiooonnnrrrtttsssllcdduupmghbyfvkw";
+const related = (a, b) => a[0].slice(0, 5) === b[0].slice(0, 5) || a[3].includes(b[0]) || b[3].includes(a[0]);
+function makeDealer(seed){
+  const rand = seeded(seed), pool = WORDS.filter(w => w[0].length <= 16), used = new Set();
+  const pick = () => { for (let i = 0; i < 50; i++) { const w = pool[Math.floor(rand() * pool.length)]; if (!used.has(w[0])) return w; } return pool[Math.floor(rand() * pool.length)]; };
+  return function deal(){
+    let best = null;
+    for (let attempt = 0; attempt < 6 && !(best && best.items.length === 3); attempt++){
+      let grid = new Array(16).fill(null); const items = [];
+      const first = pick(); const g0 = placeWord(grid, first[0], rand, { n: 6000 }); if (!g0) continue;
+      grid = g0; items.push(first);
+      for (let t = 0; t < 60 && items.length < 3; t++){
+        const w = pick();
+        if (items.some(x => x[0] === w[0] || related(x, w))) continue;
+        const g = placeWord(grid, w[0], rand, { n: 3000 });
+        if (g) { grid = g; items.push(w); }
+      }
+      if (!best || items.length > best.items.length) best = { grid, items };
+    }
+    best.grid = best.grid.map(ch => ch || FILL[Math.floor(rand() * FILL.length)]);
+    best.items.forEach(w => used.add(w[0]));
+    return best;
+  };
+}
+
+/* ---------------------------------------------------------------- saved bits (this browser only) */
+const KEY = "wordHunt.v1";
+const saved = (() => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { return {}; } })();
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch (e) {} };
+function defaultName(){
+  if (saved.name) return saved.name;
+  try { const d = JSON.parse(localStorage.getItem("wordRally.daily")); if (d && d.name) return d.name; } catch (e) {}
+  try { const s = JSON.parse(localStorage.getItem("wordRally.v1")); if (s && s.settings && s.settings.name && s.settings.name !== "You") return s.settings.name; } catch (e) {}
+  return "";
+}
+
+/* ---------------------------------------------------------------- challenge links */
+const Q = new URLSearchParams(location.search);
+const newSeed = () => Math.random().toString(36).slice(2, 8);
+let VS = (() => { const v = Q.get("vs"); if (!v) return null; const m = v.match(/^(.{1,20})~(\d{1,7})$/); return m ? { name: m[1], score: +m[2] } : null; })();
+let SEED = (Q.get("seed") || "").replace(/[^a-z0-9]/gi, "").slice(0, 12) || newSeed();
+// A challenge link fixes the game length too, so both players get the same time.
+const LINK_SECS = LENGTHS.includes(+Q.get("t")) ? +Q.get("t") : null;
+let SECONDS = LINK_SECS || (LENGTHS.includes(saved.seconds) ? saved.seconds : 90);
+const bestFor = secs => (saved.bests || {})[secs] || 0;
+function challengeLink(name, score){
+  const u = new URL(location.href); u.search = ""; u.hash = "";
+  u.searchParams.set("seed", SEED); u.searchParams.set("t", SECONDS); u.searchParams.set("vs", `${(name || "A friend").slice(0, 20)}~${score}`);
+  return u.toString();
+}
+
+/* ---------------------------------------------------------------- start screen */
+function viewStart(){
+  stopGame();
+  $("#main").innerHTML = `<div class="panel">
+    <h1>Word Hunt</h1>
+    <p class="sub">Each tray of letters hides two or three SAT words. Find them from their definitions before time runs out.</p>
+    ${VS ? `<div class="banner"><b>${esc(VS.name)}</b> scored <b>${fmt(VS.score)}</b> on this puzzle. Your turn: same trays, same clues.</div>` : ""}
+    <ol class="how">
+      <li>Read a clue, then drag across neighbouring tiles to spell the word: sideways, up, down or diagonally, no tile twice.</li>
+      <li>Longer words score more. Find every word in a tray for a ${fmt(CLEAR_BONUS)} bonus and a new tray.</li>
+      <li>Each clue shows the word's first letter. Stuck? Tap <b>New tray</b> to move on.</li>
+    </ol>
+    <div class="row lens" role="radiogroup" aria-label="Game length">${LENGTHS.map(n => `<button class="btn small len ${n === SECONDS ? "on" : ""}" data-n="${n}" role="radio" aria-checked="${n === SECONDS}" ${LINK_SECS && n !== LINK_SECS ? "disabled" : ""}>${n === 90 ? "90 seconds" : n / 60 + " minutes"}</button>`).join("")}</div>
+    <div class="row"><input id="name" maxlength="20" placeholder="Your name" value="${esc(defaultName())}" autocomplete="nickname"><button class="btn primary" id="go">Start</button></div>
+    <p class="small muted" id="best" style="margin:12px 0 0"></p>
+  </div>`;
+  const showBest = () => { const b = bestFor(SECONDS); $("#best").textContent = b ? `Your best at ${SECONDS === 90 ? "90 seconds" : SECONDS / 60 + " minutes"}: ${fmt(b)}` : ""; };
+  document.querySelectorAll(".len").forEach(b => b.onclick = () => {
+    SECONDS = +b.dataset.n;
+    document.querySelectorAll(".len").forEach(x => { x.classList.toggle("on", x === b); x.setAttribute("aria-checked", x === b); });
+    showBest();
+  });
+  showBest();
+  const go = () => { saved.name = $("#name").value.trim(); if (!LINK_SECS) saved.seconds = SECONDS; save(); startGame(); };
+  $("#go").onclick = go;
+  $("#name").onkeydown = e => { if (e.key === "Enter") go(); };
+}
+
+/* ---------------------------------------------------------------- the game */
+let G = null;
+function startGame(){
+  G = { deal: makeDealer(SEED), score: 0, endsAt: performance.now() + SECONDS * 1000, trays: [], tray: null, drag: [], over: false, raf: 0 };
+  $("#main").innerHTML = `
+    <div class="hud"><button class="btn" id="quit" aria-label="End game">End</button><div class="clock"><b id="bar"></b></div><span class="secs" id="secs">${SECONDS}</span><span class="score" id="score">0</span><button class="btn" id="skip">New tray</button></div>
+    <div class="clues" id="clues" aria-live="polite"></div>
+    <div class="word" id="word"></div>
+    <div class="tray" id="tray"><div class="grid" id="grid"></div><svg class="path" id="path" viewBox="0 0 100 100" preserveAspectRatio="none"><polyline points=""/></svg></div>`;
+  document.body.classList.add("playing");
+  bindTray();
+  $("#skip").onclick = skipTray;
+  $("#quit").onclick = () => endGame();
+  nextTray();
+  const tick = () => {
+    if (!G || G.over) return;
+    const left = Math.max(0, G.endsAt - performance.now());
+    $("#bar").style.transform = `scaleX(${left / (SECONDS * 1000)})`;
+    $("#bar").className = left < 10000 ? "low" : "";
+    $("#secs").textContent = Math.ceil(left / 1000);
+    if (left <= 0) return endGame();
+    G.raf = requestAnimationFrame(tick);
+  };
+  G.raf = requestAnimationFrame(tick);
+}
+function stopGame(){ if (G) { G.over = true; cancelAnimationFrame(G.raf); } document.body.classList.remove("playing"); }
+
+function nextTray(){
+  const t = G.deal();
+  G.tray = { grid: t.grid, items: t.items.map(w => ({ word: w[0], pos: w[1], def: w[2], found: false })), done: false };
+  G.trays.push(G.tray);
+  const grid = $("#grid");
+  grid.innerHTML = t.grid.map((ch, i) => `<div class="tile" data-i="${i}">${esc(ch)}</div>`).join("");
+  grid.classList.remove("swap"); void grid.offsetWidth; grid.classList.add("swap");
+  renderClues(); setWord("");
+}
+function renderClues(flashWord){
+  $("#clues").innerHTML = G.tray.items.map(it => {
+    const L = it.word.length;
+    const shown = i => it.found || it.revealed ? it.word[i] : (i === 0 ? it.word[0] : "");
+    return `<div class="clue ${it.found ? "found" : ""} ${it.revealed && !it.found ? "missed" : ""} ${flashWord === it.word ? "flash" : ""}">
+      <div class="def">${esc(it.def)}</div>
+      <div class="foot"><div class="boxes">${[...Array(L).keys()].map(i => `<i class="${i === 0 && !it.found && !it.revealed ? "given" : ""}">${esc(shown(i))}</i>`).join("")}</div>
+        <span class="meta">${it.found ? `<span class="pts">+${fmt(points(L))}</span>` : `${esc(POS[it.pos] || it.pos)} \u00B7 ${L}`}</span></div>
+    </div>`;
+  }).join("");
+  fitTray();
+}
+// Keep the whole tray on screen: it takes whatever height is left under the clues (between 220
+// and 380 pixels), so nobody has to scroll mid-word.
+function fitTray(){
+  const tray = $("#tray"); if (!tray) return;
+  const top = tray.getBoundingClientRect().top + window.scrollY;
+  const room = window.innerHeight - top - 14;
+  const width = tray.parentElement.clientWidth;
+  tray.style.width = Math.max(220, Math.min(380, width, room)) + "px";
+}
+window.addEventListener("resize", () => { if (G && !G.over) fitTray(); });
+function setWord(text, cls = "", extra = ""){ const w = $("#word"); w.className = "word " + cls; w.innerHTML = esc(text) + extra; }
+
+// Dragging: a tile joins the word when the pointer comes near its centre (so diagonal moves don't
+// catch the corners of neighbours); moving back onto the previous tile undoes the last letter.
+function bindTray(){
+  const tray = $("#tray");
+  const cellAt = e => {
+    const r = $("#grid").getBoundingClientRect(), cs = r.width / 4, x = e.clientX - r.left, y = e.clientY - r.top;
+    const c = Math.floor(x / cs), row = Math.floor(y / cs);
+    if (c < 0 || c > 3 || row < 0 || row > 3) return -1;
+    const near = Math.hypot(x - (c + .5) * cs, y - (row + .5) * cs) < cs * 0.42;
+    return near || !G.drag.length ? row * 4 + c : -1;
+  };
+  const visit = e => {
+    const i = cellAt(e); if (i < 0) return;
+    const d = G.drag;
+    if (d.includes(i)) { if (i === d[d.length - 2]) { d.pop(); drawDrag(); } return; }
+    if (d.length && !adjacent(d[d.length - 1], i)) return;
+    d.push(i); drawDrag();
+    if (navigator.vibrate) try { navigator.vibrate(6); } catch (x) {}
+  };
+  tray.addEventListener("pointerdown", e => {
+    if (!G || G.over || G.tray.done) return;
+    e.preventDefault();
+    try { tray.setPointerCapture(e.pointerId); } catch (x) {}
+    G.dragging = true; G.drag = []; visit(e);
+  });
+  tray.addEventListener("pointermove", e => {
+    if (!G || !G.dragging) return;
+    const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : [e];
+    (evs.length ? evs : [e]).forEach(visit);
+  });
+  const up = () => { if (G && G.dragging) { G.dragging = false; submit(); } };
+  tray.addEventListener("pointerup", up);
+  tray.addEventListener("pointercancel", up);
+}
+function drawDrag(cls){
+  const d = G.drag, letters = d.map(i => G.tray.grid[i]).join("");
+  document.querySelectorAll(".tile").forEach(t => { const on = d.includes(+t.dataset.i); t.classList.toggle("on", on && !cls); t.classList.toggle("ok", on && cls === "ok"); });
+  $("#path polyline").setAttribute("points", d.map(i => `${(i & 3) * 26.25 + 10.6},${(i >> 2) * 26.25 + 10.6}`).join(" "));
+  const it = G.tray.items.find(x => x.word === letters);
+  if (!letters) setWord("");
+  else if (it && !it.found) setWord(letters, "valid", ` <span class="p">+${fmt(points(letters.length))}</span>`);
+  else setWord(letters);
+}
+function clearDrag(){ G.drag = []; drawDrag(); }
+function submit(){
+  const letters = G.drag.map(i => G.tray.grid[i]).join("");
+  if (letters.length < 2) return clearDrag();
+  const it = G.tray.items.find(x => x.word === letters);
+  if (it && !it.found) {
+    it.found = true; G.score += points(letters.length);
+    drawDrag("ok"); setWord(letters, "valid", ` <span class="p">+${fmt(points(letters.length))}</span>`);
+    renderClues(it.word); $("#score").textContent = fmt(G.score);
+    setTimeout(() => { if (G && !G.over && !G.dragging) { G.drag = []; drawDrag(); } }, 350);
+    if (G.tray.items.every(x => x.found)) {
+      G.tray.done = true; G.score += CLEAR_BONUS;
+      setTimeout(() => { if (!G || G.over) return; $("#score").textContent = fmt(G.score); setWord("Tray cleared!", "valid", ` <span class="p">+${fmt(CLEAR_BONUS)}</span>`); }, 380);
+      setTimeout(() => { if (G && !G.over) nextTray(); }, 1100);
+    }
+    return;
+  }
+  const w = $("#word"); w.className = "word " + (it ? "dup" : "no");
+  if (it) w.textContent = "Already found";
+  setTimeout(() => { if (G && !G.over && !G.dragging) clearDrag(); }, 450);
+}
+function skipTray(){
+  if (!G || G.over || G.tray.done) return;
+  G.tray.done = true; G.tray.items.forEach(it => { if (!it.found) it.revealed = true; });
+  renderClues(); setWord("");
+  setTimeout(() => { if (G && !G.over) nextTray(); }, 1400);
+}
+
+/* ---------------------------------------------------------------- results */
+function endGame(){
+  if (!G || G.over) return;
+  stopGame();
+  const all = G.trays.flatMap(t => t.items.map(it => ({ ...it, seen: true })));
+  const found = all.filter(x => x.found), missed = all.filter(x => !x.found);
+  const score = G.score, name = saved.name || "";
+  const isBest = score > bestFor(SECONDS);
+  saved.bests = saved.bests || {};
+  if (isBest) saved.bests[SECONDS] = score;
+  saved.games = (saved.games || 0) + 1; save();
+  const link = challengeLink(name, score);
+  const vsLine = VS ? (score > VS.score ? `You beat <b>${esc(VS.name)}</b> (${fmt(VS.score)}).` : score === VS.score ? `A tie with <b>${esc(VS.name)}</b>!` : `<b>${esc(VS.name)}</b> wins this one with ${fmt(VS.score)}.`) : "";
+  $("#main").innerHTML = `<div class="panel">
+    <h1>${fmt(score)} points</h1>
+    ${vsLine ? `<div class="banner">${vsLine}</div>` : isBest && saved.games > 1 ? `<div class="banner">A new best score.</div>` : ""}
+    <div class="big3"><div><b>${found.length}</b><span>words found</span></div><div><b>${G.trays.filter(t => t.items.every(x => x.found)).length}</b><span>trays cleared</span></div><div><b>${fmt(bestFor(SECONDS) || score)}</b><span>best at ${SECONDS === 90 ? "90 sec" : SECONDS / 60 + " min"}</span></div></div>
+    <h3>Send this puzzle to a friend</h3>
+    <div class="copyRow"><code>${esc(link)}</code><button class="btn small" id="copy">Copy</button></div>
+    <p class="small muted" style="margin:0 0 12px">They get the same trays and clues, and see your score to beat.</p>
+    ${missed.length ? `<h3>Words you didn't find</h3><ul class="list">${missed.map(x => `<li><span class="n">✗</span> <b>${esc(x.word)}</b> — ${esc(x.def)}</li>`).join("")}</ul>` : ""}
+    ${found.length ? `<h3>Words you found</h3><ul class="list">${found.map(x => `<li><span class="y">✓</span> <b>${esc(x.word)}</b> — ${esc(x.def)}</li>`).join("")}</ul>` : ""}
+    <div class="row"><button class="btn primary" id="again">New puzzle</button><button class="btn" id="same">Replay this puzzle</button></div>
+  </div>`;
+  $("#copy").onclick = () => {
+    const done = () => toast("Link copied");
+    if (navigator.clipboard) navigator.clipboard.writeText(link).then(done, () => toast("Select the link and copy it"));
+    else toast("Select the link and copy it");
+  };
+  $("#again").onclick = () => { SEED = newSeed(); VS = null; startGame(); };
+  $("#same").onclick = () => startGame();
+}
+
+window.wordHuntState = () => G;   // for automated tests
+viewStart();
+}
+</script>
+</body>
+</html>
